@@ -29,11 +29,11 @@ const PROBLEM_CONFIG: ProblemConfig = {
 const DEFAULT_LANGUAGE: Language = 'java';
 
 const DEFAULT_N = 5;
-const NO_INPUT: ProblemData = { raw: '', parsed: undefined };
+const DEFAULT_INPUT: ProblemData = { raw: String(DEFAULT_N), parsed: DEFAULT_N };
 
 function App() {
-  // 初始为空输入：输入栏的默认值与步骤生成都从同一个 n 出发，避免“输入框显示 2、画布演示 5”。
-  const [inputData, setInputData] = useState<ProblemData>(NO_INPUT);
+  // 输入栏默认值与步骤生成都从同一个 n 出发，避免「输入框显示一个数、画布演示另一个数」。
+  const [inputData, setInputData] = useState<ProblemData>(DEFAULT_INPUT);
   const [language, setLanguage] = useState<Language>(DEFAULT_LANGUAGE);
   const [isThoughtOpen, setThoughtOpen] = useState(false);
 
