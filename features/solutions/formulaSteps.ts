@@ -1,0 +1,349 @@
+import type {
+  AlgorithmStep,
+  CanvasArrow,
+  CanvasFrame,
+  CanvasLabel,
+  CanvasNode,
+  NodeStatus
+} from '../../types';
+import { FORMULA_NODE_POSITIONS, formatNum, trimSegment } from '../animation/layout';
+
+/** Binet 公式：f(n) = (φ^{n+1} − ψ^{n+1}) / √5。 */
+export function climbByFormula(n: number): number {
+  const sqrt5 = Math.sqrt(5);
+  const phi = (1 + sqrt5) / 2;
+  const psi = (1 - sqrt5) / 2;
+  return Math.round((phi ** (n + 1) - psi ** (n + 1)) / sqrt5);
+}
+
+export interface FormulaValues {
+  sqrt5: number;
+  phi: number;
+  psi: number;
+  phiPow: number;
+  psiPow: number;
+  diff: number;
+  quotient: number;
+  result: number;
+}
+
+export function formulaValues(n: number): FormulaValues {
+  const sqrt5 = Math.sqrt(5);
+  const phi = (1 + sqrt5) / 2;
+  const psi = (1 - sqrt5) / 2;
+  const phiPow = phi ** (n + 1);
+  const psiPow = psi ** (n + 1);
+  const diff = phiPow - psiPow;
+  const quotient = diff / sqrt5;
+  return { sqrt5, phi, psi, phiPow, psiPow, diff, quotient, result: Math.round(quotient) };
+}
+
+interface FormulaNode {
+  id: string;
+  key: keyof FormulaValues;
+  text: string;
+  sublabel: string;
+  radius: number;
+}
+
+const NODES: FormulaNode[] = [
+  // 节点标签必须短：完整公式写进解说与标注，节点里只放「名字 = 数值」。
+  { id: 'phi', key: 'phi', text: 'φ', sublabel: '黄金比例', radius: 30 },
+  { id: 'psi', key: 'psi', text: 'ψ', sublabel: '共轭根', radius: 30 },
+  { id: 'phi-pow', key: 'phiPow', text: 'φ^m', sublabel: '第一项幂', radius: 36 },
+  { id: 'psi-pow', key: 'psiPow', text: 'ψ^m', sublabel: '第二项幂', radius: 36 },
+  { id: 'diff', key: 'diff', text: '差', sublabel: '两项之差', radius: 34 },
+  { id: 'quotient', key: 'quotient', text: '商', sublabel: '除以 √5', radius: 34 },
+  { id: 'result', key: 'result', text: '结果', sublabel: '四舍五入', radius: 34 }
+];
+
+const POS = FORMULA_NODE_POSITIONS;
+
+interface FrameSpec {
+  values: FormulaValues;
+  visible: string[];
+  statuses: Record<string, NodeStatus>;
+  arrows: CanvasArrow[];
+  labels: CanvasLabel[];
+  notes: string[];
+  metrics: CanvasFrame['metrics'];
+}
+
+interface StepSpec extends Omit<AlgorithmStep, 'id' | 'frame'> {
+  frame: FrameSpec;
+}
+
+function buildFrame(spec: FrameSpec): CanvasFrame {
+  // 整条数据流始终可见（未计算的节点先显示 ?），与 DP 的阶梯占位一致：
+  // 观众能提前看到「根 → 幂 → 差 → 商 → 结果」的完整路径，布局也跨步骤稳定。
+  const nodes: CanvasNode[] = NODES.map((node) => {
+    const computed = spec.visible.includes(node.id);
+    return {
+      id: node.id,
+      label: computed ? `${node.text}=${formatNum(spec.values[node.key])}` : `${node.text}=?`,
+      x: POS[node.id].x,
+      y: POS[node.id].y,
+      radius: node.radius,
+      status: spec.statuses[node.id] ?? 'idle',
+      sublabel: node.sublabel
+    };
+  });
+
+  return {
+    nodes,
+    edges: [],
+    arrows: spec.arrows,
+    labels: spec.labels,
+    notes: spec.notes,
+    metrics: spec.metrics
+  };
+}
+
+function dynamicLabel(id: string, targetId: string, values: number, detail: string): CanvasLabel {
+  return {
+    id,
+    targetId,
+    text: `${formatNum(values)}`,
+    detail,
+    position: 'top',
+    variant: 'callout',
+    tone: 'accent'
+  };
+}
+
+function arrowBetween(
+  id: string,
+  a: { id: string; x: number; y: number; radius: number },
+  b: { id: string; x: number; y: number; radius: number },
+  text: string,
+  options: { kind?: CanvasArrow['kind']; curve?: number; labelOffset?: { x: number; y: number } } = {}
+): CanvasArrow {
+  const trimmed = trimSegment({ x: a.x, y: a.y }, { x: b.x, y: b.y }, a.radius, b.radius, 6);
+  return {
+    id,
+    from: trimmed.from,
+    to: trimmed.to,
+    text,
+    kind: options.kind ?? 'flow',
+    curve: options.curve ?? 0,
+    labelOffset: options.labelOffset ?? { x: 0, y: -10 }
+  };
+}
+
+function nodeRef(id: string): { id: string; x: number; y: number; radius: number } {
+  const node = NODES.find((item) => item.id === id);
+  if (!node) {
+    throw new Error(`unknown formula node ${id}`);
+  }
+  return { id, x: POS[id].x, y: POS[id].y, radius: node.radius };
+}
+
+/**
+ * 解法三：通项公式 Binet。
+ * 画布是一条「根 → 幂 → 差 → 商 → 结果」的数据流，
+ * ψ 的绝对值小于 1，n 较大时几乎为 0，因此取整即可得到整数答案。
+ */
+export function buildFormulaSteps(n: number): AlgorithmStep[] {
+  const values = formulaValues(n);
+  const steps: StepSpec[] = [];
+
+  steps.push({
+    title: '计算两个根',
+    description: '由特征方程 x² = x + 1 得到 φ=(1+√5)/2、ψ=(1−√5)/2。',
+    operation: 'init',
+    narration:
+      '通项公式把递推换成等比数列的线性组合：特征方程 x²=x+1 的两个根 φ 与 ψ 决定两项的增长速度，先把它们算出来；下面用 m=n+1 表示幂次。',
+    binding: {
+      anchorIds: ['init'],
+      variables: { n, 'φ': values.phi, 'ψ': values.psi }
+    },
+    frame: {
+      values,
+      visible: ['phi', 'psi'],
+      statuses: { phi: 'current', psi: 'compare' },
+      arrows: [],
+      labels: [
+        dynamicLabel('phi-label', 'phi', values.phi, '≈ 1.618，增长项'),
+        dynamicLabel('psi-label', 'psi', values.psi, '≈ −0.618，衰减项')
+      ],
+      notes: ['φ、ψ 是 x²−x−1=0 的两根'],
+      metrics: [
+        { label: 'n', value: n },
+        { label: 'φ^(n+1)', value: '-' },
+        { label: '结果', value: '-' }
+      ]
+    }
+  });
+
+  steps.push({
+    title: '计算 φ^(n+1)',
+    description: `第一项是 φ 的 n+1 次幂：φ^(n+1) = ${formatNum(values.phiPow)}。`,
+    operation: 'read',
+    narration: `n=${n} 时指数取 n+1=${n + 1}：通项公式按 f(n) 的两项序列展开，二者都使用 n+1 次幂。`,
+    binding: {
+      anchorIds: ['power'],
+      variables: { n, 'φ^(n+1)': values.phiPow }
+    },
+    frame: {
+      values,
+      visible: ['phi', 'psi', 'phi-pow'],
+      statuses: { phi: 'compare', psi: 'visited', 'phi-pow': 'current' },
+      arrows: [arrowBetween('phi-to-pow', nodeRef('phi'), nodeRef('phi-pow'), 'φ^(n+1)', { curve: 26 })],
+      labels: [dynamicLabel('phi-pow-label', 'phi-pow', values.phiPow, '第一项的主贡献')],
+      notes: ['φ > 1，n 越大项越大'],
+      metrics: [
+        { label: 'n', value: n },
+        { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
+        { label: '结果', value: '-' }
+      ]
+    }
+  });
+
+  steps.push({
+    title: '计算 ψ^(n+1)',
+    description: `第二项是 ψ 的 n+1 次幂：ψ^(n+1) = ${formatNum(values.psiPow)}，量级远小于第一项。`,
+    operation: 'read',
+    narration: `|ψ|<1，而指数是 n+1：乘方次数越多越接近 0，所以它在结果里几乎可以忽略不计。`,
+    binding: {
+      anchorIds: ['power'],
+      variables: { n, 'ψ^(n+1)': values.psiPow }
+    },
+    frame: {
+      values,
+      visible: ['phi', 'psi', 'phi-pow', 'psi-pow'],
+      statuses: { phi: 'visited', psi: 'compare', 'phi-pow': 'visited', 'psi-pow': 'current' },
+      arrows: [arrowBetween('psi-to-pow', nodeRef('psi'), nodeRef('psi-pow'), 'ψ^(n+1)', { curve: 26 })],
+      labels: [dynamicLabel('psi-pow-label', 'psi-pow', values.psiPow, '符号交替、量级迅速衰减')],
+      notes: ['|ψ| < 1，幂次越大越接近 0'],
+      metrics: [
+        { label: 'n', value: n },
+        { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
+        { label: '结果', value: '-' }
+      ]
+    }
+  });
+
+  steps.push({
+    title: '两项相减',
+    description: `φ^(n+1) − ψ^(n+1) = ${formatNum(values.phiPow)} − ${formatNum(values.psiPow)} = ${formatNum(values.diff)}。`,
+    operation: 'compare',
+    narration: `两项做差去掉衰减项的干扰：结果仍略大于 φ^(n+1)，因为减去的 ψ^(n+1) 是负数。`,
+    binding: {
+      anchorIds: ['subtract'],
+      variables: { 'φ^(n+1)': values.phiPow, 'ψ^(n+1)': values.psiPow, '差': values.diff }
+    },
+    frame: {
+      values,
+      visible: ['phi', 'psi', 'phi-pow', 'psi-pow', 'diff'],
+      statuses: { phi: 'visited', psi: 'visited', 'phi-pow': 'compare', 'psi-pow': 'compare', diff: 'current' },
+      arrows: [
+        arrowBetween('pow-to-diff-1', nodeRef('phi-pow'), nodeRef('diff'), 'φ^(n+1)', { curve: 34, labelOffset: { x: 0, y: -12 } }),
+        arrowBetween('pow-to-diff-2', nodeRef('psi-pow'), nodeRef('diff'), '− ψ^(n+1)', { curve: -34, labelOffset: { x: 0, y: 20 } })
+      ],
+      labels: [dynamicLabel('diff-label', 'diff', values.diff, '仍是浮点数')],
+      notes: ['两个幂节点同为 compare'],
+      metrics: [
+        { label: 'n', value: n },
+        { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
+        { label: '结果', value: '-' }
+      ]
+    }
+  });
+
+  steps.push({
+    title: '除以 √5',
+    description: `商 = 差 / √5 = ${formatNum(values.quotient)}，已经非常接近 f(${n})。`,
+    operation: 'match',
+    narration: `√5 是特征根里出现的常数；用它归一后，浮点结果只差不到 1，四舍五入就能得到整数答案。`,
+    binding: {
+      anchorIds: ['divide'],
+      variables: { '差': values.diff, '√5': values.sqrt5, '商': values.quotient }
+    },
+    frame: {
+      values,
+      visible: ['phi', 'psi', 'phi-pow', 'psi-pow', 'diff', 'quotient'],
+      statuses: {
+        phi: 'visited',
+        psi: 'visited',
+        'phi-pow': 'visited',
+        'psi-pow': 'visited',
+        diff: 'compare',
+        quotient: 'current'
+      },
+      arrows: [arrowBetween('diff-to-quotient', nodeRef('diff'), nodeRef('quotient'), '/ √5', { curve: 24 })],
+      labels: [dynamicLabel('quotient-label', 'quotient', values.quotient, '浮点结果')],
+      notes: ['浮点数只保留近似值'],
+      metrics: [
+        { label: 'n', value: n },
+        { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
+        { label: '结果', value: '-' }
+      ]
+    }
+  });
+
+  steps.push({
+    title: '四舍五入',
+    description: `Math.round(${formatNum(values.quotient)}) = ${values.result}。`,
+    operation: 'done',
+    narration: `理论上 f(n) 是整数，只是浮点表示有误差；取整后得到 ${values.result}，这就是答案。`,
+    binding: {
+      anchorIds: ['round'],
+      variables: { '商': values.quotient, '结果': values.result }
+    },
+    frame: {
+      values,
+      visible: ['phi', 'psi', 'phi-pow', 'psi-pow', 'diff', 'quotient', 'result'],
+      statuses: {
+        phi: 'visited',
+        psi: 'visited',
+        'phi-pow': 'visited',
+        'psi-pow': 'visited',
+        diff: 'visited',
+        quotient: 'compare',
+        result: 'current'
+      },
+      arrows: [arrowBetween('quotient-to-result', nodeRef('quotient'), nodeRef('result'), `round → ${values.result}`, { kind: 'transfer', curve: -20 })],
+      labels: [dynamicLabel('result-label', 'result', values.result, '整数答案')],
+      notes: ['浮点误差小于 1'],
+      metrics: [
+        { label: 'n', value: n },
+        { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
+        { label: '结果', value: values.result }
+      ]
+    }
+  });
+
+  steps.push({
+    title: `返回 f(${n})`,
+    description: `三项常数级运算即可得到 f(${n}) = ${values.result}，时间 O(1)。`,
+    operation: 'return',
+    narration: `整个过程只做乘方、减法、除法和取整，与 n 的大小无关，因此时间复杂度是 O(1)。`,
+    binding: {
+      anchorIds: ['return'],
+      variables: { n, 'f(n)': values.result }
+    },
+    frame: {
+      values,
+      visible: ['phi', 'psi', 'phi-pow', 'psi-pow', 'diff', 'quotient', 'result'],
+      statuses: {
+        phi: 'visited',
+        psi: 'visited',
+        'phi-pow': 'visited',
+        'psi-pow': 'visited',
+        diff: 'visited',
+        quotient: 'visited',
+        result: 'done'
+      },
+      arrows: [arrowBetween('result-arrow', nodeRef('quotient'), nodeRef('result'), `返回 ${values.result}`, { kind: 'return', curve: -20 })],
+      labels: [],
+      notes: ['结果节点保持 done 状态'],
+      metrics: [
+        { label: 'n', value: n },
+        { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
+        { label: '结果', value: values.result }
+      ]
+    }
+  });
+
+  return steps.map((step, index) => ({ ...step, id: index, frame: buildFrame(step.frame) }));
+}
