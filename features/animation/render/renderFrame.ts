@@ -3,6 +3,7 @@ import { MOTION, motionDuration } from '../motion';
 import type { LayerSelection } from './common';
 import { renderArrows } from './arrows';
 import { renderContainers } from './containers';
+import { renderDecorations } from './decorations';
 import { renderEdges } from './edges';
 import { renderLabels } from './labels';
 import { renderNodes } from './nodes';
@@ -26,6 +27,8 @@ export function renderFrame(
     reduced
   };
 
+  // 装饰层最底层：先铺阶梯与面板，再画容器、边、箭头、节点、标签。
+  renderDecorations(layer.select<SVGGElement>('.layer-decorations'), frame.decorations ?? [], timing);
   renderContainers(layer.select<SVGGElement>('.layer-containers'), frame.containers ?? [], timing);
   renderEdges(layer.select<SVGGElement>('.layer-edges'), frame.edges, nodeById, timing);
   renderArrows(layer.select<SVGGElement>('.layer-arrows'), frame.arrows, timing);

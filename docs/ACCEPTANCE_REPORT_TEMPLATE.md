@@ -5,13 +5,38 @@
 - 题目：LeetCode 70. 爬楼梯
 - 仓库：https://github.com/fuck-algorithm/leetcode-70-climbing-stairs
 - 阶段：M4（发布封版）
-- 日期：2026-12-01
+- 日期：2026-12-07
 
 ## 本轮变更
 
 - 按 leetcode-skills 1.3.1 模板重建工程骨架（TypeScript + React + D3、单屏布局、五层 keyed join 渲染器）。
 - 三种解法全部重写为「快照 + 语义步骤」：动态规划（滚动窗口容器）、矩阵快速幂（基底/结果矩阵 + 指数位）、通项公式（根→幂→差→商→结果数据流）。
 - 移除旧的 styled-components / Redux / Pixi 三页结构，三种解法改用同一套步骤模型，页签切换即隔离。
+
+## 本轮迭代验收（2026-12-07）
+
+### 本轮优化
+
+- 增加楼梯结构装饰层（实体台阶、地面、爬楼者、终点旗帜、滚动窗口面板），与数据节点分层绘制。
+- 装饰图形使用稳定 ID keyed join；旗帜内部 SVG 节点跨帧复用，角色/旗帜位置由统一更新时长过渡。
+- 增加装饰层 keyed reuse 与 reduced-motion 坐标更新单测。
+- 强化 E2E-011：快速切解法 3 次后断言步骤、图例与唯一焦点正确，并执行 10 次非连续进度跳转验证同步。
+
+### 本轮命令与浏览器证据
+
+```bash
+npm run test:unit       # 64 passed / 9 files
+npm run test:coverage   # 64 passed；lines 93.75% / functions 98.14% / branches 88.81%
+npm run qa:guard        # [PASS] quality gates check passed
+npm run lint            # exit 0
+npm run type-check      # exit 0
+npm run build           # exit 0
+npm run test:e2e        # 15 passed（默认端口 41731，端口冲突已消除）
+```
+
+浏览器证据位于 `docs/evidence/`：`animation-1366.png`、`animation-1920.png`、`reduced-motion.png`、`playback-1x.webm`、`playback-3x.webm`。E2E-001 两种分辨率的尺寸门槛通过；1366×768 实测画布卡片 582px、SVG 绘图区 478px；1920×1080 分别为 894px、790px，页面均无纵向滚动。1x 与 3x 播放均到达 Step 14/14 后自然停止。
+
+本轮全量 E2E 初次失败原因为默认端口 4174 被同机其他应用占用，Playwright 复用了错误服务；已将项目默认验收端口设为高位端口 41731，避免错误复用。强化 E2E-011 覆盖 3 次快速切换与 10 次非连续进度跳转，仍保留 15 条必过用例。修复后 `npm run qa:full` 全部通过，E2E 15/15。
 
 ## 最终判定模型（B1-B7）
 
@@ -23,7 +48,7 @@
 | B4 | AC-001~AC-023 全部通过 | PASS | 见 AC 逐条表 |
 | B5 | P0/P1 缺陷为 0 | PASS | 本轮修复项见「缺陷记录」，均已闭环 |
 | B6 | Rubric 综合分 >= 80 | PASS | 86（见评分） |
-| B7 | 证据完整 | PASS | 命令输出 + 截图（1920/1366）+ 单测/覆盖率 |
+| B7 | 证据完整 | PASS | 命令输出 + 截图（1920/1366）+ 1x/3x/reduced-motion 录屏/截图 + 单测/覆盖率 |
 
 ## AC 逐条验收结果
 
@@ -47,11 +72,11 @@
 | AC-016 lint/type-check/build | PASS | 三条命令 exit 0 |
 | AC-017 E2E 全通过 | PASS | 15/15 |
 | AC-018 README 极简 | PASS | 标题 + 一句话 + 在线链接 |
-| AC-019 覆盖率 | PASS | lines 96.73% / functions 97.93% / branches 90.13% |
-| AC-020 单测目录 | PASS | `tests/unit/` 8 个测试文件、62 条用例 |
+| AC-019 覆盖率 | PASS | 本轮：lines 93.75% / functions 98.14% / branches 88.81%（均超门槛） |
+| AC-020 单测目录 | PASS | `tests/unit/` 9 个测试文件、64 条用例 |
 | AC-021 Vitest 配置 | PASS | `test:unit` + `vitest` devDependency |
 | AC-022 validateInput 单测 | PASS | `registry.test.ts` 逐解法正负向；`qa:guard` 校验 |
-| AC-023 动效与教学层 | PASS | `docs/ANIMATION_SPEC.md` + 单测断言（唯一 current、≤2 compare、箭头有文字、容器槽位/计数/指针） |
+| AC-023 动效与教学层 | PASS | `docs/ANIMATION_SPEC.md` + `docs/evidence/` + 唯一 current/≤2 compare/箭头语义/容器/退场清理单测与 E2E-011 快速跳步/切换 |
 
 ## 验收轮次记录
 
@@ -75,7 +100,7 @@
 | 交互可控性 | 4 | 快捷键/拖拽/速度记忆均实测 |
 | 多解法可比性 | 4 | 独立步骤与代码映射，切换重置 |
 | 稳定性 | 5 | 输入边界 1/2/45 与随机输入单测覆盖 |
-| 工程发布质量 | 4 | CI 全绿、Pages 部署 |
+| 工程发布质量 | 4 | 本地 qa:full 通过；远端 Pages 工作流待推送后核验 |
 | 文档完整性 | 4 | 7 份 docs + README |
 | **综合分** | **86** | |
 
@@ -86,7 +111,7 @@ npm run qa:guard        # [PASS] quality gates check passed
 npm run lint            # exit 0（--max-warnings 0）
 npm run type-check      # exit 0
 npm run build           # exit 0
-npm run test:coverage   # 62 passed；lines 96.73% / functions 97.93% / branches 90.13%
+npm run test:coverage   # 64 passed；lines 93.75% / functions 98.14% / branches 88.81%
 npm run test:e2e        # 15 passed
 ```
 
@@ -110,4 +135,4 @@ npm run test:e2e        # 15 passed
 - `PASS`：B1-B7 全部通过
 - `FAIL`：任一 Gate 失败
 
-本次结论：`PASS`
+本地代码验收结论：`PASS`；远端部署状态待 push 后更新。

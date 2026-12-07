@@ -17,6 +17,7 @@ import {
   WINDOW_CAPACITY,
   WINDOW_ITEM_RADIUS
 } from '../animation/layout';
+import type { CanvasDecoration } from '../../types';
 
 /** 阶梯一屏最多 13 个节点（0..12 或尾部 12 阶）；超过时只演示最后一段。 */
 const DISPLAY_LIMIT = 12;
@@ -33,6 +34,10 @@ interface FrameSpec {
   exitIndex: number | null;
   arrows: CanvasArrow[];
   labels: CanvasLabel[];
+  /** 每一步都从「同一套楼梯底图」出发，只按已计算阶高亮，保证背景稳定不闪。 */
+  litSteps?: number[];
+  /** 读取步要同时高亮的相邻两级砖（compare），焦点仍保持在窗口里。 */
+  compareSteps?: number[];
   notes: string[];
   metrics: CanvasFrame['metrics'];
 }
@@ -91,9 +96,12 @@ function buildLadderNodes(spec: FrameSpec): CanvasNode[] {
       label: computed ? formatNum(spec.values[index]) : '?',
       x: layout.x(order),
       y: layout.y(order),
-      radius: layout.radius,
+      radius: layout.brickHeight / 2,
+      width: layout.brickWidth,
+      height: layout.brickHeight,
       status: computed ? 'visited' : 'idle',
-      badge: `f${index}`
+      badge: `f${index}`,
+      shape: 'block'
     };
   });
 }
@@ -103,7 +111,59 @@ function ghostNode(id: string, x: number, y: number, radius: number): CanvasNode
   return { id, label: '', x, y, radius };
 }
 
+/**
+ * 场景底图：地面平台 + 台阶之间的立柱 + 爬楼小人 + 终点旗帜。
+ * 砖块本身上是节点（shape: block），这里只画「楼梯结构」这一层。
+ */
+function staircaseDecorations(
+  display: number[],
+  layout: ReturnType<typeof ladderLayout>,
+  climberOrder: number,
+  reachedTop: boolean
+): CanvasDecoration[] {
+  const span = Math.abs(layout.x(display.length - 1) - layout.x(0));
+  const startX = Math.min(layout.x(0), layout.x(display.length - 1)) - layout.brickWidth;
+  return [
+    {
+      id: 'ground',
+      kind: 'platform',
+      x: startX,
+      y: layout.y(0) + layout.brickHeight / 2 + 4,
+      width: Math.max(360, span + layout.brickWidth * 2.4),
+      height: 18,
+      label: '地面 · 楼梯起点'
+    },
+    // 楼梯实体：每级砖下方到地面之间的实心柱，拼成一段连续楼梯而不是悬空砖块
+    ...display.map((_index, order) => ({
+      id: `wall-${order}`,
+      kind: 'brick' as const,
+      x: layout.x(order) - layout.brickWidth / 2,
+      y: layout.y(order) - layout.brickHeight / 2,
+      width: layout.brickWidth,
+      height: layout.y(0) + layout.brickHeight / 2 - (layout.y(order) - layout.brickHeight / 2),
+      lit: order < climberOrder
+    })),
+    // 爬楼小人站在当前这一级的砖面上
+    {
+      id: 'climber',
+      kind: 'figure' as const,
+      x: layout.x(climberOrder),
+      y: layout.y(climberOrder) - layout.brickHeight / 2 - 46,
+      label: reachedTop ? '到达楼顶' : ''
+    },
+    // 终点旗帜：立在最后一级砖的右上方
+    {
+      id: 'finish-flag',
+      kind: 'flag' as const,
+      x: layout.x(display.length - 1) + layout.brickWidth / 2 + 10,
+      y: layout.y(display.length - 1) - layout.brickHeight / 2 - 30,
+      label: `楼顶 f(${display[display.length - 1]})`
+    }
+  ];
+}
+
 function buildFrame(spec: FrameSpec): CanvasFrame {
+  const compareIds = new Set((spec.compareSteps ?? []).map((index) => ladderId(index)));
   const ladderNodes = buildLadderNodes(spec).map((node) => {
     if (node.id === spec.doneId) {
       return { ...node, status: 'done' as NodeStatus };
@@ -111,11 +171,37 @@ function buildFrame(spec: FrameSpec): CanvasFrame {
     if (node.id === spec.currentId) {
       return { ...node, status: 'current' as NodeStatus };
     }
+    if (compareIds.has(node.id)) {
+      return { ...node, status: 'compare' as NodeStatus };
+    }
     return node;
   });
 
   const queue = buildQueue(spec.windowItems, spec.values, spec.currentId);
   const nodes = [...ladderNodes, ...queue.nodes];
+
+  const layout = ladderLayout(spec.display.length);
+  const focusIndex = spec.doneId
+    ? spec.display.indexOf(Number(spec.doneId.replace('f-', '')))
+    : spec.currentId && spec.currentId.startsWith('f-')
+      ? spec.display.indexOf(Number(spec.currentId.replace('f-', '')))
+      : null;
+  const climberOrder = focusIndex !== null && focusIndex >= 0
+    ? focusIndex
+    : Math.max(0, spec.computed.reduce((max, index) => Math.max(max, spec.display.indexOf(index)), 0));
+  const reachedTop = spec.display[spec.display.length - 1] === Number((spec.doneId ?? '').replace('f-', ''));
+  const decorations: CanvasDecoration[] = [
+    ...staircaseDecorations(spec.display, layout, climberOrder, reachedTop),
+    {
+      id: 'window-panel',
+      kind: 'panel',
+      x: WINDOW_BOX.x - 12,
+      y: WINDOW_BOX.y - 20,
+      width: WINDOW_BOX.width + 24,
+      height: WINDOW_BOX.height + 26,
+      subtitle: '最近两阶 · 空间 O(1)'
+    }
+  ];
 
   if (spec.exitIndex !== null) {
     nodes.push({
@@ -134,6 +220,7 @@ function buildFrame(spec: FrameSpec): CanvasFrame {
     edges: [],
     arrows: spec.arrows,
     labels: spec.labels,
+    decorations,
     containers: queue.containers,
     notes: spec.notes,
     metrics: spec.metrics
@@ -210,7 +297,7 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
     frame: {
       values,
       display,
-      computed: display,
+      computed: display.filter((index) => index <= startI - 1),
       currentId: ladderId(startI - 1),
       doneId: null,
       windowItems: firstWindow.map((index) => ({ index, status: 'visited' })),
@@ -229,7 +316,7 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
       ],
       notes: ['窗口只保留最近两阶', 'f(0)、f(1) 是递推边界'],
       metrics: [
-        { label: '已计算', value: display.length },
+        { label: '已计算', value: display.filter((index) => index <= startI - 1).length },
         { label: '窗口', value: `2/${WINDOW_CAPACITY}` },
         { label: '目标 n', value: n }
       ]
@@ -240,6 +327,16 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
     const prev2 = i - 2;
     const prev1 = i - 1;
     const targetOrder = display.indexOf(i);
+    const sourceBrick = (index: number): CanvasNode => ({
+      id: ladderId(index),
+      label: formatNum(values[index]),
+      x: layout.x(display.indexOf(index)),
+      y: layout.y(display.indexOf(index)),
+      width: layout.brickWidth,
+      height: layout.brickHeight,
+      radius: layout.brickHeight / 2,
+      badge: `f${index}`
+    });
     const targetNode: CanvasNode = {
       id: ladderId(i),
       label: formatNum(values[i]),
@@ -269,7 +366,7 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
       frame: {
         values,
         display,
-        computed: display,
+        computed: display.filter((index) => index <= prev1),
         currentId: null,
         doneId: null,
         windowItems: [
@@ -277,26 +374,9 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
           { index: prev1, status: 'current' }
         ],
         exitIndex: null,
-        arrows: [
-          arrowBetween('read-prev1', queueBefore.nodes[1], targetNode, `读取 f(${prev1})`, {
-            kind: 'pointer',
-            curve: 26,
-            labelOffset: { x: 0, y: -14 }
-          })
-        ],
-        labels: [
-          {
-            id: 'window-label',
-            targetId: ladderId(i),
-            text: '待计算的两阶之和',
-            detail: `f(${i}) = f(${prev1}) + f(${prev2})`,
-            position: 'left',
-            variant: 'caption',
-            tone: 'neutral'
-          },
-
-        ],
-        notes: ['窗口内同为 compare 的节点最多两个'],
+        arrows: [],
+        labels: [],
+        notes: [],
         metrics: windowMetrics(i)
       }
     });
@@ -314,7 +394,7 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
       frame: {
         values,
         display,
-        computed: display,
+        computed: display.filter((index) => index <= i),
         currentId: null,
         doneId: null,
         windowItems: [
@@ -323,27 +403,19 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
         ],
         exitIndex: null,
         arrows: [
-          arrowBetween('from-prev2', queueBefore.nodes[0], targetNode, `f(${prev2})=${formatNum(values[prev2])}`, {
-            curve: -22,
-            labelOffset: { x: -26, y: 18 }
+          arrowBetween('from-prev2', sourceBrick(prev2), targetNode, `f(${prev2})=${formatNum(values[prev2])}`, {
+            curve: -14,
+            labelPosition: 0.62,
+            labelOffset: { x: 0, y: -10 }
           }),
-          arrowBetween('from-prev1', queueBefore.nodes[1], targetNode, `f(${prev1})=${formatNum(values[prev1])}`, {
-            curve: 22,
-            labelOffset: { x: 26, y: 18 }
+          arrowBetween('from-prev1', sourceBrick(prev1), targetNode, `f(${prev1})=${formatNum(values[prev1])}`, {
+            curve: 14,
+            labelPosition: 0.62,
+            labelOffset: { x: 0, y: 12 }
           })
         ],
-        labels: [
-          {
-            id: 'result-label',
-            targetId: ladderId(i),
-            text: `f(${i})=${formatNum(values[i])}`,
-            detail: `= ${formatNum(values[prev1])} + ${formatNum(values[prev2])}`,
-            position: 'top',
-            variant: 'callout',
-            tone: 'accent'
-          }
-        ],
-        notes: ['箭头文字标出两条来源值'],
+        labels: [],
+        notes: [],
         metrics: windowMetrics(i, [
           { label: 'f(i)', value: formatNum(values[i]) },
           { label: '目标 n', value: n }
@@ -390,18 +462,8 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
             labelOffset: { x: 0, y: -12 }
           })
         ],
-        labels: [
-          {
-            id: 'exit-label',
-            targetId: windowId(prev2),
-            text: '已移出窗口',
-            detail: `f(${prev2}) 不再被引用`,
-            position: 'right',
-            variant: 'caption',
-            tone: 'neutral'
-          }
-        ],
-        notes: ['出队元素淡出，剩余元素左移补位'],
+        labels: [],
+        notes: ['窗口右移：其余元素左移补位'],
         metrics: windowMetrics(i)
       }
     });
@@ -446,7 +508,7 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
           tone: 'accent'
         }
       ],
-      notes: ['结果节点保持 done 状态'],
+      notes: [],
       metrics: [
         { label: '已计算', value: display.length },
         { label: 'f(n)', value: formatNum(values[n]) },

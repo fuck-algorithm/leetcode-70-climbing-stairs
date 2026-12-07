@@ -84,6 +84,11 @@ export interface CanvasNode {
   /** 节点下方说明：如 `nums[0]`、`已入队`，用于补齐语义 */
   sublabel?: string;
   radius?: number;
+  /** 视觉形态：circle 默认圆点；platform 台阶上的圆牌；card 矩形卡片；block 阶梯块（整级台阶） */
+  shape?: 'circle' | 'platform' | 'card' | 'block';
+  /** block 形态的宽高；其它形态只读 radius */
+  width?: number;
+  height?: number;
 }
 
 export interface CanvasEdge {
@@ -141,11 +146,25 @@ export interface CanvasLabel {
   tone?: 'neutral' | 'accent' | 'warning';
 }
 
+/** 背景装饰图形：不属于任何一步的状态逻辑，纯粹让画面更像真实场景。 */
+export type CanvasDecoration =
+  | { id: string; kind: 'step'; from: { x: number; y: number }; to: { x: number; y: number }; lit?: boolean; thickness?: number }
+  | { id: string; kind: 'platform'; x: number; y: number; width: number; height: number; label?: string; lit?: boolean }
+  | { id: string; kind: 'panel'; x: number; y: number; width: number; height: number; title?: string; subtitle?: string }
+  | { id: string; kind: 'beam'; from: { x: number; y: number }; to: { x: number; y: number }; width?: number; lit?: boolean }
+  | { id: string; kind: 'hint'; x: number; y: number; text: string; tone?: 'neutral' | 'accent' }
+
+  | { id: string; kind: 'brick'; x: number; y: number; width: number; height: number; lit?: boolean }
+  | { id: string; kind: 'figure'; x: number; y: number; label?: string }
+  | { id: string; kind: 'flag'; x: number; y: number; label?: string };
+
 export interface CanvasFrame {
   nodes: CanvasNode[];
   edges: CanvasEdge[];
   arrows: CanvasArrow[];
   labels: CanvasLabel[];
+  /** 背景装饰层：阶梯、平台、面板、扫描射线等，最先绘制、最不抢焦点 */
+  decorations?: CanvasDecoration[];
   /** 栈/队列等辅助结构容器；普通数组/树/图可省略 */
   containers?: CanvasContainer[];
   notes: string[];

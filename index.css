@@ -381,6 +381,209 @@ body {
   stroke-linejoin: round;
 }
 
+/* --- 装饰层：楼梯、平台、面板、射线 -------------------------------- */
+.canvas-decoration .deco-panel {
+  fill: rgba(255, 255, 255, 0.6);
+  stroke: #cfe3dc;
+  stroke-width: 1;
+  stroke-dasharray: 6 5;
+}
+
+.deco-title {
+  fill: #315e52;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.deco-subtitle {
+  fill: #7c928b;
+  font-size: 10px;
+}
+
+.canvas-decoration .deco-platform {
+  fill: rgba(47, 158, 125, 0.08);
+  stroke: #b9dccf;
+  stroke-width: 1;
+}
+
+.deco-platform-label {
+  fill: #4f8d7b;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.canvas-decoration .deco-step-edge {
+  stroke: #9fbdb4;
+  stroke-width: 2;
+}
+
+.canvas-decoration .deco-step-riser {
+  fill: rgba(47, 158, 125, 0.07);
+  stroke: none;
+}
+
+.canvas-decoration.deco--step.is-lit .deco-step-edge {
+  stroke: #2f9e7d;
+  stroke-width: 2.5;
+}
+
+.canvas-decoration.deco--step.is-lit .deco-step-riser {
+  fill: rgba(47, 158, 125, 0.16);
+}
+
+.canvas-decoration .deco-beam {
+  stroke: rgba(47, 158, 125, 0.35);
+  stroke-linecap: round;
+}
+
+.canvas-decoration.deco--beam.is-lit .deco-beam {
+  stroke: rgba(47, 158, 125, 0.7);
+}
+
+.deco-hint {
+  fill: #7c928b;
+  font-size: 10px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: #fbfefd;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.deco-hint--accent {
+  fill: #18765a;
+}
+
+/* --- 楼梯实体柱 / 爬楼小人 / 旗帜 ------------------------------------ */
+.canvas-decoration .deco-brick {
+  fill: rgba(47, 158, 125, 0.06);
+  stroke: none;
+}
+
+.canvas-decoration.deco--brick.is-lit .deco-brick {
+  fill: rgba(47, 158, 125, 0.12);
+}
+
+.canvas-decoration .fig-glow {
+  fill: rgba(47, 158, 125, 0.12);
+}
+
+.canvas-decoration .fig-head {
+  fill: #2f9e7d;
+  stroke: #18765a;
+  stroke-width: 1.5;
+}
+
+.canvas-decoration .fig-body,
+.canvas-decoration .fig-arm,
+.canvas-decoration .fig-leg {
+  stroke: #2f9e7d;
+  stroke-width: 3;
+  stroke-linecap: round;
+  fill: none;
+}
+
+.canvas-decoration .flag-pole {
+  stroke: #8fa8a1;
+  stroke-width: 2;
+}
+
+.canvas-decoration .flag-cloth {
+  fill: #2f9e7d;
+  opacity: 0.85;
+}
+
+/* --- 节点踏板与卡片 -------------------------------------------------- */
+.canvas-node .node-block {
+  fill: #dce9e4;
+  stroke: #a9c7bd;
+  stroke-width: 1.5;
+  transition: fill 240ms ease, stroke 240ms ease;
+}
+
+.canvas-node.node--current .node-block {
+  fill: #2f9e7d;
+  stroke: #18765a;
+  filter: drop-shadow(0 2px 6px rgba(47, 158, 125, 0.45));
+}
+
+.canvas-node.node--compare .node-block {
+  fill: #e8b04b;
+  stroke: #b07a12;
+}
+
+.canvas-node.node--visited .node-block {
+  fill: #b6dccd;
+  stroke: #7fb3a1;
+}
+
+.canvas-node.node--done .node-block {
+  fill: #18765a;
+  stroke: #0f4f3d;
+}
+
+.canvas-node.node-shape-block .node-label {
+  fill: #0f3429;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.canvas-node.node-shape-block.node--current .node-label,
+.canvas-node.node-shape-block.node--done .node-label {
+  fill: #ffffff;
+}
+
+.canvas-node.node-shape-block.node--compare .node-label {
+  fill: #3a2a00;
+}
+
+.canvas-node .node-plinth {
+  fill: rgba(47, 158, 125, 0.12);
+  stroke: #b9dccf;
+  stroke-width: 1;
+  transition: fill 240ms ease, stroke 240ms ease;
+}
+
+.canvas-node.node--current .node-plinth,
+.canvas-node.node--compare .node-plinth {
+  fill: rgba(47, 158, 125, 0.26);
+  stroke: #7cc4ad;
+}
+
+.canvas-node .node-card {
+  fill: var(--state-idle-fill);
+  stroke: var(--state-idle-stroke);
+  stroke-width: 2;
+  transition: fill 240ms ease, stroke 240ms ease;
+}
+
+.canvas-node.node--current .node-card {
+  fill: var(--state-current-fill);
+  stroke: var(--state-current-stroke);
+  filter: drop-shadow(0 0 5px rgba(47, 158, 125, 0.5));
+}
+
+.canvas-node.node--compare .node-card {
+  fill: var(--state-compare-fill);
+  stroke: var(--state-compare-stroke);
+}
+
+.canvas-node.node--visited .node-card {
+  fill: var(--state-visited-fill);
+  stroke: var(--state-visited-stroke);
+}
+
+.canvas-node.node--done .node-card {
+  fill: var(--state-done-fill);
+  stroke: var(--state-done-stroke);
+  stroke-width: 3;
+}
+
+.canvas-node.node--compare .node-card + .node-label,
+.canvas-node.node--compare .node-label {
+  fill: #3a2a00;
+}
+
 /* --- 边与箭头 -------------------------------------------------------- */
 .edge-line {
   stroke: #8fb3ad;

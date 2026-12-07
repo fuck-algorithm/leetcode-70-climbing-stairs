@@ -142,6 +142,7 @@ export function VisualizationCanvas({ data, step, solution, speed = 1 }: Props) 
         </defs>
         <g ref={zoomLayerRef}>
           <rect className="canvas-backdrop" x={-2000} y={-2000} width={5200} height={4720} />
+          <g className="layer-decorations" />
           <g className="layer-containers" />
           <g className="layer-edges" />
           <g className="layer-arrows" />

@@ -13,6 +13,7 @@ import {
   MATRIX_CELL_RADIUS,
   trimSegment
 } from '../animation/layout';
+import type { CanvasDecoration } from '../../types';
 
 type Matrix2 = [[number, number], [number, number]];
 
@@ -107,7 +108,8 @@ function matrixNodes(side: 'base' | 'result', matrix: Matrix2, spec: CellStatus)
         y: position.y,
         radius: MATRIX_CELL_RADIUS,
         status: cellStatus(id, side, spec),
-        badge: `${prefix}${row}${col}`
+        badge: `${prefix}${row}${col}`,
+        shape: 'card' as const
       });
     }
   }
@@ -134,9 +136,10 @@ function bitNodes(
       label: String(value),
       x: bitPos(index, bits.length).x,
       y: bitPos(index, bits.length).y,
-      radius: 24,
+      radius: 22,
       status,
-      badge: `2^${index}`
+      badge: `2^${index}`,
+      shape: 'circle' as const
     };
   });
 }
@@ -177,6 +180,8 @@ interface FrameSpec {
   bits: number[];
   cells: CellStatus;
   bitSpec: { currentId?: string | null; visitedCount?: number; compareIndex?: number; firstCompare?: boolean };
+  /** 结果矩阵已累乘过哪些位（用于点亮「已计入」的小徽标）。 */
+  accumulated?: boolean;
   arrows: CanvasArrow[];
   extraLabels: CanvasLabel[];
   notes: string[];
@@ -188,39 +193,53 @@ interface StepSpec extends Omit<AlgorithmStep, 'id' | 'frame'> {
 }
 
 function buildFrame(spec: FrameSpec): CanvasFrame {
+  const decorations: CanvasDecoration[] = [
+    {
+      id: 'base-panel',
+      kind: 'panel',
+      x: 150,
+      y: 280,
+      width: 470,
+      height: 430,
+      title: '基底矩阵 B',
+      subtitle: '每平方一次，代表 2 的更高次幂'
+    },
+    {
+      id: 'result-panel',
+      kind: 'panel',
+      x: 600,
+      y: 280,
+      width: 470,
+      height: 430,
+      title: '结果矩阵 R',
+      subtitle: spec.accumulated ? '已经累乘过若干基底' : '初始为单位阵 I'
+    },
+    {
+      id: 'bit-panel',
+      kind: 'panel',
+      x: 300,
+      y: 52,
+      width: 640,
+      height: 118,
+      title: '指数 e 的二进制位',
+      subtitle: '从低位开始，逐位决定是否累乘'
+    }
+  ];
+
   const nodes: CanvasNode[] = [
     ...bitNodes(spec.bits, spec.bitSpec),
     ...matrixNodes('base', spec.base, spec.cells),
     ...matrixNodes('result', spec.result, spec.cells)
   ];
 
-  const labels: CanvasLabel[] = [
-    {
-      id: 'base-title',
-      targetId: cellId('b', 0, 0),
-      text: '基底矩阵 B',
-      detail: `= ${describeMatrix(spec.base)}`,
-      position: 'top',
-      variant: 'callout',
-      tone: 'neutral'
-    },
-    {
-      id: 'result-title',
-      targetId: cellId('r', 1, 1),
-      text: '结果矩阵 R',
-      detail: `= ${describeMatrix(spec.result)}`,
-      position: 'bottom',
-      variant: 'callout',
-      tone: 'accent'
-    },
-    ...spec.extraLabels
-  ];
+  const labels: CanvasLabel[] = [...spec.extraLabels];
 
   return {
     nodes,
     edges: [],
     arrows: spec.arrows,
     labels,
+    decorations,
     notes: spec.notes,
     metrics: spec.metrics
   };
@@ -267,18 +286,8 @@ export function buildMatrixSteps(n: number): AlgorithmStep[] {
       },
       bitSpec: { firstCompare: true },
       arrows: [],
-      extraLabels: [
-        {
-          id: 'exponent-label',
-          targetId: bitId(0),
-          text: `指数 e = ${n}`,
-          detail: `二进制共 ${bits.length} 位，从低位处理`,
-          position: 'bottom',
-          variant: 'caption',
-          tone: 'neutral'
-        }
-      ],
-      notes: ['M^n 的左上角就是 f(n)', '结果矩阵初始为单位阵'],
+      extraLabels: [],
+      notes: ['M^n 左上角即 f(n)'],
       metrics: [
         { label: '指数 e', value: exponent },
         { label: '已处理位', value: `0/${bits.length}` },
@@ -309,18 +318,8 @@ export function buildMatrixSteps(n: number): AlgorithmStep[] {
         cells: {},
         bitSpec: { visitedCount: visitedSoFar(), compareIndex: index },
         arrows: [],
-        extraLabels: [
-          {
-            id: 'bit-label',
-            targetId: bitId(index),
-            text: bit ? '这一位为 1' : '这一位为 0',
-            detail: bit ? '需要把基底累乘进结果' : '跳过累乘，只更新基底',
-            position: 'bottom',
-            variant: 'callout',
-            tone: bit ? 'accent' : 'neutral'
-          }
-        ],
-        notes: ['基底 4 格同为 compare，表示即将参与运算'],
+        extraLabels: [],
+        notes: [],
         metrics: metrics([{ label: '当前位', value: bit }])
       }
     });
@@ -363,18 +362,8 @@ export function buildMatrixSteps(n: number): AlgorithmStep[] {
           cells: { currentId: cellId('r', 0, 0), doneIds: ['r-00', 'r-01', 'r-10', 'r-11'] },
           bitSpec: { visitedCount: visitedSoFar(), compareIndex: index },
           arrows,
-          extraLabels: [
-            {
-              id: 'mul-label',
-              targetId: cellId('r', 0, 1),
-              text: 'R ← R × B',
-              detail: `第 ${index} 位为 1`,
-              position: 'right',
-              variant: 'callout',
-              tone: 'accent'
-            }
-          ],
-          notes: ['结果矩阵 4 格整体更新'],
+          extraLabels: [],
+          notes: [],
           metrics: metrics([{ label: '结果 f(n)', value: formatNum(result[0][0]) }])
         }
       });
@@ -407,18 +396,8 @@ export function buildMatrixSteps(n: number): AlgorithmStep[] {
             labelOffset: { x: 0, y: -10 }
           })
         ],
-        extraLabels: [
-          {
-            id: 'square-label',
-            targetId: cellId('b', 1, 1),
-            text: 'B ← B × B',
-            detail: '为下一位抬升指数',
-            position: 'bottom',
-            variant: 'callout',
-            tone: 'neutral'
-          }
-        ],
-        notes: ['基底 4 格整体替换'],
+        extraLabels: [],
+        notes: [],
         metrics: metrics([{ label: '当前位', value: bit }])
       }
     });
@@ -449,18 +428,8 @@ export function buildMatrixSteps(n: number): AlgorithmStep[] {
           kind: 'pointer',
           labelOffset: { x: 0, y: -14 }
         })],
-        extraLabels: [
-          {
-            id: 'shift-label',
-            targetId: bitId(0),
-            text: '指数右移',
-            detail: `剩余 e = ${exponent}`,
-            position: 'left',
-            variant: 'caption',
-            tone: 'neutral'
-          }
-        ],
-        notes: ['已处理的位转为 visited 留痕'],
+        extraLabels: [],
+        notes: [],
         metrics: metrics([{ label: '当前位', value: bit }])
       }
     });
@@ -495,7 +464,7 @@ export function buildMatrixSteps(n: number): AlgorithmStep[] {
           tone: 'accent'
         }
       ],
-      notes: ['结果左上角保持 done 状态'],
+      notes: [],
       metrics: [
         { label: '指数 e', value: 0 },
         { label: '已处理位', value: `${bits.length}/${bits.length}` },

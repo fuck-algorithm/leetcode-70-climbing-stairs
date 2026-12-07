@@ -59,30 +59,38 @@ export interface LadderLayout {
   radius: number;
   pitch: number;
   rise: number;
+  /** 砖块宽高：同级台阶大小一致，数值写在砖面上。 */
+  brickWidth: number;
+  brickHeight: number;
 }
 
 /**
  * 阶梯：第 0 阶在左下，最新一阶在右上，整段右端固定在 x≈820，
  * 使「最新一阶 → 右上角滚动窗口」的入队箭头始终很短。
+ * 每一级是一块 66×26 左右的砖，踏面上写 f(i) 的值。
  */
 export function ladderLayout(count: number): LadderLayout {
   const span = Math.max(count - 1, 1);
-  const pitch = Math.min(170, 720 / span);
-  const rise = Math.min(88, 380 / span);
+  const pitch = Math.min(180, 700 / span);
+  const rise = Math.min(86, 400 / span);
+  const brickWidth = Math.max(44, Math.min(96, pitch - 12));
+  const brickHeight = Math.max(18, Math.min(28, rise - 10));
   const radius = Math.max(14, Math.min(22, (pitch - 10) / 2));
-  const startX = 820 - span * pitch;
+  const startX = 810 - span * pitch;
   const baseY = 660;
   return {
     x: (order: number) => startX + order * pitch,
     y: (order: number) => baseY - order * rise,
     radius,
     pitch,
-    rise
+    rise,
+    brickWidth,
+    brickHeight
   };
 }
 
 /** 滚动窗口泳道：右上角，与阶梯主体保持间距（y 留出下方说明标签的空间）。 */
-export const WINDOW_BOX = { x: 860, y: 56, width: 300, height: 100 };
+export const WINDOW_BOX = { x: 880, y: 70, width: 280, height: 96 };
 export const WINDOW_CAPACITY = 4;
 export const WINDOW_ITEM_RADIUS = 16;
 
@@ -110,11 +118,11 @@ export function bitPos(index: number, count: number): Point {
 
 /** 通项公式解法的固定节点坐标（ID 与 nodes 一一对应）。 */
 export const FORMULA_NODE_POSITIONS: Record<string, Point> = {
-  phi: { x: 220, y: 480 },
-  psi: { x: 220, y: 620 },
-  'phi-pow': { x: 500, y: 380 },
-  'psi-pow': { x: 500, y: 620 },
-  diff: { x: 800, y: 470 },
-  quotient: { x: 1000, y: 470 },
-  result: { x: 1000, y: 260 }
+  phi: { x: 250, y: 520 },
+  psi: { x: 250, y: 640 },
+  'phi-pow': { x: 540, y: 420 },
+  'psi-pow': { x: 540, y: 640 },
+  diff: { x: 820, y: 500 },
+  quotient: { x: 1010, y: 500 },
+  result: { x: 1010, y: 320 }
 };

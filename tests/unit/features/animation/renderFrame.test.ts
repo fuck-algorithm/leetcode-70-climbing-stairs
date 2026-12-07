@@ -16,6 +16,7 @@ function setup() {
   document.body.innerHTML = `
     <svg>
       <g class="root">
+        <g class="layer-decorations"></g>
         <g class="layer-containers"></g>
         <g class="layer-edges"></g>
         <g class="layer-arrows"></g>
@@ -241,5 +242,29 @@ describe('renderFrame', () => {
     expect(container.select('text.container-empty').text()).toBe('空队列');
     expect(container.select('text.container-empty').attr('opacity')).toBe('1');
     expect(container.selectAll('g.container-pointer').size()).toBe(0);
+  });
+
+  it('相邻帧复用旗帜内部图形，不清空并重建装饰 DOM', () => {
+    const layer = setup();
+    const decoration = { id: 'finish-flag', kind: 'flag' as const, x: 400, y: 100, label: '楼顶' };
+    renderFrame(layer, frame({ decorations: [decoration] }), 1, true);
+    const pole = layer.select('g.deco-flag line.flag-pole').node();
+    const cloth = layer.select('g.deco-flag path.flag-cloth').node();
+
+    renderFrame(layer, frame({ decorations: [{ ...decoration, x: 420, label: '终点' }] }), 1, true);
+
+    expect(layer.select('g.deco-flag line.flag-pole').node()).toBe(pole);
+    expect(layer.select('g.deco-flag path.flag-cloth').node()).toBe(cloth);
+    expect(layer.select('text.deco-hint').text()).toBe('终点');
+  });
+
+  it('reduced motion 下装饰角色立即同步到新位置', () => {
+    const layer = setup();
+    renderFrame(layer, frame({ decorations: [{ id: 'climber', kind: 'figure', x: 100, y: 200 }] }), 1, true);
+    const figureDecoration = layer.select('g.canvas-decoration[data-decoration-id="climber"]');
+
+    renderFrame(layer, frame({ decorations: [{ id: 'climber', kind: 'figure', x: 300, y: 120 }] }), 1, true);
+
+    expect(figureDecoration.attr('transform')).toBe('translate(300,120)');
   });
 });

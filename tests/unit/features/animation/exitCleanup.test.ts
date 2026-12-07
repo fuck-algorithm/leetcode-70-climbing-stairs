@@ -11,6 +11,7 @@ function setup() {
   document.body.innerHTML = `
     <svg>
       <g class="root">
+        <g class="layer-decorations"></g>
         <g class="layer-containers"></g>
         <g class="layer-edges"></g>
         <g class="layer-arrows"></g>

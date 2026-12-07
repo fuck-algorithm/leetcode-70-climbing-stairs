@@ -276,11 +276,34 @@ test.describe('Algorithm Visualization Acceptance', () => {
     await page.getByTestId('next-step-btn').click();
     await expect(page.getByTestId('timeline-meta')).toContainText('Step 2');
 
-    await tabs.nth(1).click();
-    await expect(page.getByTestId('timeline-meta')).toContainText('Step 1');
+    // 快速切换 3 次后回到首解法，DOM 与教学层必须匹配当前步骤且无残留节点。
+    for (const index of [1, 2, 0]) {
+      await tabs.nth(index).click();
+      await expect(page.getByTestId('timeline-meta')).toContainText('Step 1 /');
+      await expect(page.getByTestId('operation-badge')).toBeVisible();
+      await expect(page.getByTestId('step-narration')).not.toBeEmpty();
+    }
+    await expect(page.locator('.canvas-legend')).toBeVisible();
+    await expect(page.locator('.canvas-node[data-status="current"]')).toHaveCount(1);
 
-    await tabs.nth(0).click();
-    await expect(page.getByTestId('timeline-meta')).toContainText('Step 1');
+    const meta = page.getByTestId('timeline-meta');
+    const total = parseStepText(await meta.innerText()).total;
+    const track = page.getByTestId('timeline-track');
+    const box = await track.boundingBox();
+    expect(box).toBeTruthy();
+    if (!box) return;
+
+    // 十次非连续 seek 覆盖进入/退出与同 ID 回归，不逐帧连点制造人为压力。
+    const targets = [4, 1, 9, 3, 12, 2, 7, 5, 10, 6].map((step) => Math.min(step, total - 1));
+    for (const target of targets) {
+      const x = box.x + (target / (total - 1)) * box.width;
+      await page.mouse.click(x, box.y + box.height / 2);
+      await expect(meta).toContainText(`Step ${target + 1} /`);
+      await expect(page.getByTestId('step-narration')).not.toBeEmpty();
+      await expect(page.getByTestId('operation-badge')).toBeVisible();
+    }
+    await page.waitForTimeout(500);
+    await expect(page.locator('.canvas-node[data-status="current"]')).toHaveCount(1);
   });
 
   test('E2E-012 交流群浮层与二维码比例正确', async ({ page }) => {

@@ -7,6 +7,7 @@ import type {
   NodeStatus
 } from '../../types';
 import { FORMULA_NODE_POSITIONS, formatNum, trimSegment } from '../animation/layout';
+import type { CanvasDecoration } from '../../types';
 
 /** Binet 公式：f(n) = (φ^{n+1} − ψ^{n+1}) / √5。 */
 export function climbByFormula(n: number): number {
@@ -69,6 +70,40 @@ interface FrameSpec {
   metrics: CanvasFrame['metrics'];
 }
 
+const DECORATIONS: CanvasDecoration[] = [
+  // 三段流程：根 → 幂 → 结果。面板只包住对应的节点，标题放在内容上方。
+  {
+    id: 'roots-panel',
+    kind: 'panel',
+    x: 170,
+    y: 460,
+    width: 160,
+    height: 240,
+    title: '根',
+    subtitle: 'x² = x + 1'
+  },
+  {
+    id: 'powers-panel',
+    kind: 'panel',
+    x: 440,
+    y: 360,
+    width: 200,
+    height: 340,
+    title: '幂',
+    subtitle: 'm = n + 1'
+  },
+  {
+    id: 'result-panel-f',
+    kind: 'panel',
+    x: 750,
+    y: 260,
+    width: 360,
+    height: 320,
+    title: '差 → 商 → 取整',
+    subtitle: ''
+  }
+];
+
 interface StepSpec extends Omit<AlgorithmStep, 'id' | 'frame'> {
   frame: FrameSpec;
 }
@@ -85,7 +120,8 @@ function buildFrame(spec: FrameSpec): CanvasFrame {
       y: POS[node.id].y,
       radius: node.radius,
       status: spec.statuses[node.id] ?? 'idle',
-      sublabel: node.sublabel
+      sublabel: node.sublabel,
+      shape: 'card' as const
     };
   });
 
@@ -94,6 +130,7 @@ function buildFrame(spec: FrameSpec): CanvasFrame {
     edges: [],
     arrows: spec.arrows,
     labels: spec.labels,
+    decorations: DECORATIONS,
     notes: spec.notes,
     metrics: spec.metrics
   };
@@ -162,11 +199,8 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
       visible: ['phi', 'psi'],
       statuses: { phi: 'current', psi: 'compare' },
       arrows: [],
-      labels: [
-        dynamicLabel('phi-label', 'phi', values.phi, '≈ 1.618，增长项'),
-        dynamicLabel('psi-label', 'psi', values.psi, '≈ −0.618，衰减项')
-      ],
-      notes: ['φ、ψ 是 x²−x−1=0 的两根'],
+      labels: [],
+      notes: ['两根来自 x²−x−1=0'],
       metrics: [
         { label: 'n', value: n },
         { label: 'φ^(n+1)', value: '-' },
@@ -189,8 +223,8 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
       visible: ['phi', 'psi', 'phi-pow'],
       statuses: { phi: 'compare', psi: 'visited', 'phi-pow': 'current' },
       arrows: [arrowBetween('phi-to-pow', nodeRef('phi'), nodeRef('phi-pow'), 'φ^(n+1)', { curve: 26 })],
-      labels: [dynamicLabel('phi-pow-label', 'phi-pow', values.phiPow, '第一项的主贡献')],
-      notes: ['φ > 1，n 越大项越大'],
+      labels: [],
+      notes: [],
       metrics: [
         { label: 'n', value: n },
         { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
@@ -213,8 +247,8 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
       visible: ['phi', 'psi', 'phi-pow', 'psi-pow'],
       statuses: { phi: 'visited', psi: 'compare', 'phi-pow': 'visited', 'psi-pow': 'current' },
       arrows: [arrowBetween('psi-to-pow', nodeRef('psi'), nodeRef('psi-pow'), 'ψ^(n+1)', { curve: 26 })],
-      labels: [dynamicLabel('psi-pow-label', 'psi-pow', values.psiPow, '符号交替、量级迅速衰减')],
-      notes: ['|ψ| < 1，幂次越大越接近 0'],
+      labels: [],
+      notes: [],
       metrics: [
         { label: 'n', value: n },
         { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
@@ -240,8 +274,8 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
         arrowBetween('pow-to-diff-1', nodeRef('phi-pow'), nodeRef('diff'), 'φ^(n+1)', { curve: 34, labelOffset: { x: 0, y: -12 } }),
         arrowBetween('pow-to-diff-2', nodeRef('psi-pow'), nodeRef('diff'), '− ψ^(n+1)', { curve: -34, labelOffset: { x: 0, y: 20 } })
       ],
-      labels: [dynamicLabel('diff-label', 'diff', values.diff, '仍是浮点数')],
-      notes: ['两个幂节点同为 compare'],
+      labels: [],
+      notes: [],
       metrics: [
         { label: 'n', value: n },
         { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
@@ -271,8 +305,8 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
         quotient: 'current'
       },
       arrows: [arrowBetween('diff-to-quotient', nodeRef('diff'), nodeRef('quotient'), '/ √5', { curve: 24 })],
-      labels: [dynamicLabel('quotient-label', 'quotient', values.quotient, '浮点结果')],
-      notes: ['浮点数只保留近似值'],
+      labels: [],
+      notes: [],
       metrics: [
         { label: 'n', value: n },
         { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
@@ -304,7 +338,7 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
       },
       arrows: [arrowBetween('quotient-to-result', nodeRef('quotient'), nodeRef('result'), `round → ${values.result}`, { kind: 'transfer', curve: -20 })],
       labels: [dynamicLabel('result-label', 'result', values.result, '整数答案')],
-      notes: ['浮点误差小于 1'],
+      notes: [],
       metrics: [
         { label: 'n', value: n },
         { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
@@ -336,7 +370,7 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
       },
       arrows: [arrowBetween('result-arrow', nodeRef('quotient'), nodeRef('result'), `返回 ${values.result}`, { kind: 'return', curve: -20 })],
       labels: [],
-      notes: ['结果节点保持 done 状态'],
+      notes: [],
       metrics: [
         { label: 'n', value: n },
         { label: 'φ^(n+1)', value: formatNum(values.phiPow) },
