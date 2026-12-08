@@ -306,6 +306,57 @@ test.describe('Algorithm Visualization Acceptance', () => {
     await expect(page.locator('.canvas-node[data-status="current"]')).toHaveCount(1);
   });
 
+  test('E2E-017 所有解法的步骤解说不会被画布裁切', async ({ page }) => {
+    await gotoHome(page);
+    for (const viewport of [{ width: 1920, height: 1080 }, { width: 1366, height: 768 }]) {
+      await page.setViewportSize(viewport);
+      const input = page.getByTestId('algo-input');
+      await input.fill('12');
+      await input.blur();
+      for (const solutionId of ['dp', 'matrix', 'formula']) {
+        await page.getByTestId(`solution-tab-${solutionId}`).click();
+        const meta = page.getByTestId('timeline-meta');
+        const total = parseStepText(await meta.innerText()).total;
+
+        for (let index = 0; index < total; index += 1) {
+          const narration = page.getByTestId('step-narration');
+          await expect(narration).toBeVisible();
+          const narrationText = (await narration.innerText()).trim();
+          const clipping = await narration.evaluate((element) => element.scrollHeight > element.clientHeight + 1);
+          expect(clipping, `${viewport.width}x${viewport.height} ${solutionId} 第 ${index + 1} 步解说被裁切`).toBe(false);
+          expect(narrationText.length, `${solutionId} 第 ${index + 1} 步解说超过 120 字`).toBeLessThanOrEqual(120);
+          if (index < total - 1) {
+            await page.getByTestId('next-step-btn').click();
+          }
+        }
+      }
+    }
+  });
+
+  test('E2E-016 三种解法的教学解说能对应当前画面', async ({ page }) => {
+    await gotoHome(page);
+
+    const narration = page.getByTestId('step-narration');
+    const next = page.getByTestId('next-step-btn');
+    await next.click();
+    await next.click();
+    await expect(narration).toContainText('最后一步');
+    await expect(page.locator('.arrow-label').filter({ hasText: '跨 1 阶' })).toHaveCount(1);
+    await expect(page.locator('.arrow-label').filter({ hasText: '跨 2 阶' })).toHaveCount(1);
+    await expect(page.locator('.canvas-node[data-status="current"]')).toHaveAttribute('data-node-id', 'f-2');
+
+    await page.getByTestId('solution-tab-matrix').click();
+    await expect(narration).toContainText('5 = 1 + 4');
+    await page.getByTestId('next-step-btn').click();
+    await expect(narration).toContainText('M^1');
+
+    await page.getByTestId('solution-tab-formula').click();
+    await expect(narration).toContainText('代入');
+    await page.getByTestId('next-step-btn').click();
+    await expect(narration).toContainText('n=5');
+    await expect(narration).toContainText('6 次');
+  });
+
   test('E2E-012 交流群浮层与二维码比例正确', async ({ page }) => {
     await gotoHome(page);
 

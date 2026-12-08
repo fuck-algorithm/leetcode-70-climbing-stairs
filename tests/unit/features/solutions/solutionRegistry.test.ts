@@ -120,6 +120,26 @@ describe('createSolutionRegistry', () => {
     }
   });
 
+  it('DP computation focuses the target stair and labels both distinct last-step choices', () => {
+    const solution = createSolutionRegistry(5).find((item) => item.id === 'dp')!;
+    const computeStep = solution.steps.find((step) => step.title === '计算 f(5)')!;
+    const currentNodes = computeStep.frame.nodes.filter((node) => node.status === 'current');
+
+    expect(currentNodes).toHaveLength(1);
+    expect(currentNodes[0].id).toBe('f-5');
+    expect(computeStep.frame.arrows.map((arrow) => arrow.text)).toEqual([
+      '跨 2 阶：f(3)=3',
+      '跨 1 阶：f(4)=5'
+    ]);
+    expect(computeStep.narration).toContain('最后一步');
+    expect(computeStep.narration).toContain('3 + 5 = 8');
+
+    const readStep = solution.steps.find((step) => step.title === '读取窗口：f(3) 与 f(4)')!;
+    expect(readStep.narration).toContain('f(3)=3');
+    expect(readStep.narration).toContain('f(4)=5');
+    expect(readStep.narration).toContain('跨 1 阶');
+  });
+
   it('DP final step returns the Fibonacci value', () => {
     const solution = createSolutionRegistry(10).find((item) => item.id === 'dp')!;
     const final = solution.steps[solution.steps.length - 1];
@@ -145,6 +165,28 @@ describe('climbByMatrix', () => {
     }
   });
 
+  it('matrix explanation connects binary bits to concrete powers and matrix multiplication', () => {
+    const solution = createSolutionRegistry(5).find((item) => item.id === 'matrix')!;
+    const initStep = solution.steps[0];
+    const readBitZero = solution.steps.find((step) => step.title === '读取第 0 位 = 1')!;
+    const multiplySteps = solution.steps.filter((step) => step.title === '结果矩阵累乘基底');
+    const multiplyStep = multiplySteps[1];
+    const squareSteps = solution.steps.filter((step) => step.title === '基底自乘（平方）');
+    const squareStep = squareSteps[1];
+
+    expect(initStep.narration).toContain('5 = 1 + 4');
+    expect(readBitZero.narration).toContain('M^1');
+    expect(multiplyStep.narration).toContain('结果矩阵');
+    expect(multiplyStep.narration).toContain('M^4');
+    expect(multiplyStep.frame.arrows).toHaveLength(1);
+    expect(multiplyStep.frame.arrows[0].text).toContain('整张矩阵参与相乘');
+    expect(squareStep.narration).toContain('平方');
+    expect(squareStep.narration).toContain('M^2 × M^2 = M^4');
+    expect(multiplyStep.frame.arrows).toHaveLength(1);
+    const maxInputSolution = createSolutionRegistry(45).find((item) => item.id === 'matrix')!;
+    expect(Math.max(...maxInputSolution.steps.map((step) => step.narration?.length ?? 0))).toBeLessThanOrEqual(120);
+  });
+
   it('matrix steps end with the returned value', () => {
     const solution = createSolutionRegistry(13).find((item) => item.id === 'matrix')!;
     const final = solution.steps[solution.steps.length - 1];
@@ -167,6 +209,27 @@ describe('climbByFormula', () => {
     expect(Math.abs(values.psiPow)).toBeLessThan(1);
     expect(values.psiPow).toBeLessThan(0);
     expect(values.result).toBe(fibonacciSteps(30)[30]);
+  });
+
+  it('formula steps explain why the roots form the recurrence and show concrete values', () => {
+    const solution = createSolutionRegistry(5).find((item) => item.id === 'formula')!;
+    const roots = solution.steps[0];
+    const phiPower = solution.steps.find((step) => step.title === '计算 φ^(n+1)')!;
+    const psiPower = solution.steps.find((step) => step.title === '计算 ψ^(n+1)')!;
+    const divide = solution.steps.find((step) => step.title === '除以 √5')!;
+
+    expect(roots.narration).toContain('代入');
+    expect(roots.narration).toContain('x²=x+1');
+    expect(phiPower.narration).toContain('n=5');
+    expect(phiPower.narration).toContain('6 次');
+    for (const step of solution.steps) {
+      expect(step.narration?.length).toBeLessThanOrEqual(120);
+    }
+    expect(psiPower.narration).toContain('ψ=-0.62');
+    expect(divide.narration).toContain('除以 √5');
+    expect(divide.narration).toContain('接近整数');
+    const maxInputSolution = createSolutionRegistry(45).find((item) => item.id === 'formula')!;
+    expect(Math.max(...maxInputSolution.steps.map((step) => step.narration?.length ?? 0))).toBeLessThanOrEqual(120);
   });
 
   it('formula steps expose the quotient and rounded result', () => {

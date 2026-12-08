@@ -358,7 +358,7 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
       title: `读取窗口：f(${prev2}) 与 f(${prev1})`,
       description: `从窗口取出 f(${prev2})=${formatNum(values[prev2])}、f(${prev1})=${formatNum(values[prev1])}，它们是 f(${i}) 的两条来源。`,
       operation: 'compare',
-      narration: `到达第 ${i} 阶只有两种可能：从第 ${prev1} 阶跨 1 阶，或从第 ${prev2} 阶跨 2 阶；所以先把窗口里的 f(${prev1}) 取为当前焦点，f(${prev2}) 作为待读的第二项。`,
+      narration: `现在要算第 ${i} 阶：最后一步可以从第 ${prev1} 阶跨 1 阶（f(${prev1})=${formatNum(values[prev1])} 种），也可以从第 ${prev2} 阶跨 2 阶（f(${prev2})=${formatNum(values[prev2])} 种）。两种来源正是窗口里的两个数。`,
       binding: {
         anchorIds: ['read'],
         variables: { i, 'f(i-2)': values[prev2], 'f(i-1)': values[prev1] }
@@ -386,7 +386,7 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
       title: `计算 f(${i})`,
       description: `f(${i}) = f(${prev1}) + f(${prev2}) = ${formatNum(values[prev1])} + ${formatNum(values[prev2])} = ${formatNum(values[i])}。`,
       operation: 'match',
-      narration: `把窗口里的两项相加得到 f(${i})=${formatNum(values[i])}：跨 1 阶与跨 2 阶这两类终局互斥又互补，方案总数就是两者相加。`,
+      narration: `要到第 ${i} 阶，最后一步只能从第 ${prev1} 阶跨 1 阶，或从第 ${prev2} 阶跨 2 阶；两种走法不会重复，所以把两边的方案数相加：${formatNum(values[prev2])} + ${formatNum(values[prev1])} = ${formatNum(values[i])}。`,
       binding: {
         anchorIds: ['compute'],
         variables: { i, 'f(i-2)': values[prev2], 'f(i-1)': values[prev1], 'f(i)': values[i] }
@@ -395,20 +395,20 @@ export function buildDpSteps(n: number): AlgorithmStep[] {
         values,
         display,
         computed: display.filter((index) => index <= i),
-        currentId: null,
+        currentId: ladderId(i),
         doneId: null,
         windowItems: [
           { index: prev2, status: 'compare' },
-          { index: prev1, status: 'current' }
+          { index: prev1, status: 'compare' }
         ],
         exitIndex: null,
         arrows: [
-          arrowBetween('from-prev2', sourceBrick(prev2), targetNode, `f(${prev2})=${formatNum(values[prev2])}`, {
+          arrowBetween('from-prev2', sourceBrick(prev2), targetNode, `跨 2 阶：f(${prev2})=${formatNum(values[prev2])}`, {
             curve: -14,
             labelPosition: 0.62,
             labelOffset: { x: 0, y: -10 }
           }),
-          arrowBetween('from-prev1', sourceBrick(prev1), targetNode, `f(${prev1})=${formatNum(values[prev1])}`, {
+          arrowBetween('from-prev1', sourceBrick(prev1), targetNode, `跨 1 阶：f(${prev1})=${formatNum(values[prev1])}`, {
             curve: 14,
             labelPosition: 0.62,
             labelOffset: { x: 0, y: 12 }

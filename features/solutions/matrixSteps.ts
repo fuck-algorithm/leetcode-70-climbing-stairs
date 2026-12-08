@@ -265,13 +265,17 @@ export function buildMatrixSteps(n: number): AlgorithmStep[] {
   ];
 
   const visitedSoFar = () => processed;
+  const binaryExpansion = bits
+    .map((bit, index) => bit === 1 ? 2 ** index : 0)
+    .filter((power) => power > 0)
+    .join(' + ');
 
   steps.push({
     title: '初始化矩阵',
     description: '把递推写成矩阵乘法：基底 B=[[1,1],[1,0]]，结果矩阵先置为单位阵 I，指数取 n。',
     operation: 'init',
     narration:
-      '爬楼梯的递推 f(n)=f(n-1)+f(n-2) 可以写成矩阵形式：M^n 的左上角就是 f(n)（M^1[0][0]=f(1)，每乘一次就前进一阶），所以只要快速求出 M^n。',
+      `先记住用途：矩阵 M 每乘一次就把楼梯答案往前推一阶，所以求到第 ${n} 阶就是求 M 的 ${n} 次幂；${n} 的二进制是 ${bits.slice().reverse().join('')}，即 ${n} = ${binaryExpansion}，只需把对应的几次幂乘起来。`,
     binding: {
       anchorIds: ['init'],
       variables: { '基底': describeMatrix(base), '结果': '单位阵 I', n }
@@ -305,7 +309,7 @@ export function buildMatrixSteps(n: number): AlgorithmStep[] {
       title: `读取第 ${index} 位 = ${bit}`,
       description: `指数的最低有效位是 ${bit}；为 1 时把当前基底累乘进结果矩阵，为 0 时跳过累乘。`,
       operation: 'read',
-      narration: `第 ${index} 位承担权重 2 的 ${index} 次幂：为 1 意味着 M 的 ${2 ** index} 次幂必须计入乘积，所以先看清这一位是 ${bit} 再决定要不要累乘。`,
+      narration: `从右往左第 ${index} 位权重是 ${2 ** index}；这一位为 ${bit}，${bit === 1 ? `因此计入 M^${2 ** index}` : `所以跳过 M^${2 ** index}`}。把 ${n} 拆成 ${binaryExpansion} 后逐项处理即可。`,
       binding: {
         anchorIds: ['read'],
         variables: { '指数': exponent, '当前位': bit, '基底': describeMatrix(baseBefore) }
@@ -327,29 +331,20 @@ export function buildMatrixSteps(n: number): AlgorithmStep[] {
     // ② 位为 1：结果矩阵累乘
     if (bit === 1) {
       // 先做累乘再取快照：这一步的「结果矩阵」必须展示乘完后的值。
-      const previousResult: Matrix2 = result;
       result = multiplyMatrix(result, baseBefore);
-      const resultCells = matrixNodes('result', previousResult, {});
-      const baseCells = matrixNodes('base', baseBefore, {});
-      const arrows: CanvasArrow[] = [];
-      for (let row = 0; row < 2; row += 1) {
-        for (let col = 0; col < 2; col += 1) {
-          arrows.push(
-            arrowBetween(
-              `mul-${row}${col}`,
-              baseCells[row * 2 + col],
-              resultCells[row * 2 + col],
-              `×B`,
-              { kind: 'transfer', curve: row === 0 ? 20 : -20, labelOffset: { x: 0, y: row === 0 ? -10 : 14 } }
-            )
-          );
-        }
-      }
+      const baseMatrixAnchor = ghostNode('base-matrix-anchor', 350, 480, 92);
+      const resultMatrixAnchor = ghostNode('result-matrix-anchor', 950, 480, 92);
+      const arrows: CanvasArrow[] = [
+        arrowBetween('matrix-multiply', baseMatrixAnchor, resultMatrixAnchor, '整张矩阵参与相乘', {
+          kind: 'transfer',
+          labelOffset: { x: 0, y: -12 }
+        })
+      ];
       steps.push({
         title: '结果矩阵累乘基底',
         description: `这一位为 1：结果矩阵 ← 结果矩阵 × 基底，变成 ${describeMatrix(result)}。`,
         operation: 'match',
-        narration: `二进制每位代表 M 的 2 的幂次；第 ${index} 位为 1，就把 M 的 ${2 ** index} 次幂乘进结果，最终连乘即得 M^n。`,
+        narration: `第 ${index} 位为 1，说明 ${n} 包含 ${2 ** index}；把基底代表的 M^${2 ** index} 整体乘进结果矩阵，逐位做完得到 M^${n}。`,
         binding: {
           anchorIds: ['multiply'],
           variables: { '指数': exponent, '结果': describeMatrix(result), '基底': describeMatrix(baseBefore) }
@@ -377,7 +372,7 @@ export function buildMatrixSteps(n: number): AlgorithmStep[] {
       title: '基底自乘（平方）',
       description: `基底 ← 基底 × 基底，变成 ${describeMatrix(squared)}；这样下一位对应的权重才是 2 的更高次幂。`,
       operation: 'move',
-      narration: '每处理一位就把基底平方一次：M 的 2 的 k 次幂被抬升为 2 的 k+1 次幂；正因为只需平方而无需逐次相乘，总时间才是 O(log n)。',
+      narration: `为下一位准备更大的权重，将基底平方：M^${2 ** index} × M^${2 ** index} = M^${2 ** (index + 1)}。权重翻倍，所以不用从 M¹ 逐次相乘。`,
       binding: {
         anchorIds: ['square'],
         variables: { '指数': exponent, '基底': describeMatrix(squared) }

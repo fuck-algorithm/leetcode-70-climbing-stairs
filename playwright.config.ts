@@ -6,6 +6,7 @@ const BASE_URL = process.env.PLAYWRIGHT_BASE_URL ?? `http://127.0.0.1:${PLAYWRIG
 export default defineConfig({
   testDir: './tests/e2e',
   fullyParallel: true,
+  workers: process.env.CI ? 2 : 4,
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {

@@ -189,7 +189,7 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
     description: '由特征方程 x² = x + 1 得到 φ=(1+√5)/2、ψ=(1−√5)/2。',
     operation: 'init',
     narration:
-      '通项公式把递推换成等比数列的线性组合：特征方程 x²=x+1 的两个根 φ 与 ψ 决定两项的增长速度，先把它们算出来；下面用 m=n+1 表示幂次。',
+      `把等比形式 r^k 代入递推，得 x²=x+1；两个根 φ、ψ 组合后满足递推，再由 f(0)=f(1)=1 定系数。第 ${n} 阶对应幂次 ${n + 1}。`,
     binding: {
       anchorIds: ['init'],
       variables: { n, 'φ': values.phi, 'ψ': values.psi }
@@ -213,7 +213,7 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
     title: '计算 φ^(n+1)',
     description: `第一项是 φ 的 n+1 次幂：φ^(n+1) = ${formatNum(values.phiPow)}。`,
     operation: 'read',
-    narration: `n=${n} 时指数取 n+1=${n + 1}：通项公式按 f(n) 的两项序列展开，二者都使用 n+1 次幂。`,
+    narration: `n=${n}，所以取 ${n + 1} 次幂：φ^${n + 1}=${formatNum(values.phiPow)}，这是递推解的增长主项。`,
     binding: {
       anchorIds: ['power'],
       variables: { n, 'φ^(n+1)': values.phiPow }
@@ -237,7 +237,7 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
     title: '计算 ψ^(n+1)',
     description: `第二项是 ψ 的 n+1 次幂：ψ^(n+1) = ${formatNum(values.psiPow)}，量级远小于第一项。`,
     operation: 'read',
-    narration: `|ψ|<1，而指数是 n+1：乘方次数越多越接近 0，所以它在结果里几乎可以忽略不计。`,
+    narration: `ψ=${formatNum(values.psi)}，其 ${n + 1} 次幂为 ${formatNum(values.psiPow)}；|ψ|<1，这项是保证公式符合递推的校正项。`,
     binding: {
       anchorIds: ['power'],
       variables: { n, 'ψ^(n+1)': values.psiPow }
@@ -261,7 +261,7 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
     title: '两项相减',
     description: `φ^(n+1) − ψ^(n+1) = ${formatNum(values.phiPow)} − ${formatNum(values.psiPow)} = ${formatNum(values.diff)}。`,
     operation: 'compare',
-    narration: `两项做差去掉衰减项的干扰：结果仍略大于 φ^(n+1)，因为减去的 ψ^(n+1) 是负数。`,
+    narration: `${formatNum(values.phiPow)} − (${formatNum(values.psiPow)}) = ${formatNum(values.diff)}。${values.psiPow < 0 ? '减去负数等于加上它的绝对值。' : '从主项中减去正的校正项。'}`,
     binding: {
       anchorIds: ['subtract'],
       variables: { 'φ^(n+1)': values.phiPow, 'ψ^(n+1)': values.psiPow, '差': values.diff }
@@ -288,7 +288,7 @@ export function buildFormulaSteps(n: number): AlgorithmStep[] {
     title: '除以 √5',
     description: `商 = 差 / √5 = ${formatNum(values.quotient)}，已经非常接近 f(${n})。`,
     operation: 'match',
-    narration: `√5 是特征根里出现的常数；用它归一后，浮点结果只差不到 1，四舍五入就能得到整数答案。`,
+    narration: `除以 √5=${formatNum(values.sqrt5)} 后得 ${formatNum(values.quotient)}，它接近整数 ${values.result}；下一步取整处理浮点误差。`,
     binding: {
       anchorIds: ['divide'],
       variables: { '差': values.diff, '√5': values.sqrt5, '商': values.quotient }
